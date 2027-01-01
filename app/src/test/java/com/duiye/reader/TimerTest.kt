@@ -58,4 +58,17 @@ class TimerTest {
         val r = TimerLogic.settle(s, back, rest)
         assertEquals(back + rest, r.lockedUntil)
     }
+
+    /** 闹钟响时人可能还在读，不能当成休息够了。 */
+    @Test
+    fun stillReadingIsNotRested() {
+        val s = read(TimerState(), t0, 5 * min)
+        val now = t0 + 5 * min
+        assertFalse(TimerLogic.rested(s, now, rest))
+        assertFalse(TimerLogic.rested(s, now + rest - 1, rest))
+        assertTrue(TimerLogic.rested(s, now + rest, rest))
+        val locked = TimerLogic.finish(s, now, rest)
+        assertFalse(TimerLogic.rested(locked, locked.lockedUntil - 1, rest))
+        assertTrue(TimerLogic.rested(locked, locked.lockedUntil, rest))
+    }
 }

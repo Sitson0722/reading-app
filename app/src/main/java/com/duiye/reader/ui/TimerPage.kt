@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -20,8 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -29,11 +33,11 @@ import com.duiye.reader.App
 import com.duiye.reader.data.TimerConfig
 import com.duiye.reader.timer.GuardView
 import com.duiye.reader.timer.ReadingGuard
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val sessionSteps = listOf(1, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180)
 private val restSteps = listOf(1, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440)
@@ -81,8 +85,9 @@ private fun MinuteRow(title: String, v: Int, steps: List<Int>, enabled: Boolean,
 
 @Composable
 private fun NumberDialog(title: String, value: Int, onClose: () -> Unit, onDone: (Int) -> Unit) {
-    var t by remember { mutableStateOf(value.toString()) }
-    val n = t.toIntOrNull()
+    // 打开时全选，直接输入就替换原来的数字
+    var t by remember { mutableStateOf(TextFieldValue("$value", TextRange(0, "$value".length))) }
+    val n = t.text.toIntOrNull()
     val ok = n != null && n in 1..2880
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -90,8 +95,9 @@ private fun NumberDialog(title: String, value: Int, onClose: () -> Unit, onDone:
         onClose, title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             OutlinedTextField(
-                t, { t = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, suffix = { Text("分钟") }, isError = !ok,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("1 到 2880 分钟（两天）") },
+                t, { v -> v.text.filter(Char::isDigit).take(4).let { t = if (it == v.text) v else TextFieldValue(it, TextRange(it.length)) } }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, suffix = { Text("分钟") }, isError = !ok,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions { if (ok) onDone(n) }, supportingText = { Text("1 到 2880 分钟（两天）") },
             )
         },
         confirmButton = { TextButton({ if (ok) onDone(n) }, enabled = ok) { Text("确定") } },

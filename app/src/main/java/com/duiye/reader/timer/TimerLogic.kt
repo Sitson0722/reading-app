@@ -40,6 +40,9 @@ object TimerLogic {
         return s.copy(lastReadAt = last, lockedUntil = last + restMs)
     }
 
+    /** 到 now 时是否已经休息够、可以开始新的一轮。 */
+    fun rested(s: TimerState, now: Long, restMs: Long): Boolean = settle(s, now, restMs).let { it.usedMs == 0L && it.lockedUntil == 0L }
+
     /** 何时该提醒“又可以读了”；不需要提醒时为 null。 */
     fun notifyAt(s: TimerState, restMs: Long): Long? = when {
         s.lockedUntil > 0 -> s.lockedUntil

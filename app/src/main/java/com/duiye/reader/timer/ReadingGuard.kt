@@ -38,6 +38,9 @@ class ReadingGuard(private val context: Context, private val settings: SettingsS
     private var lastTick = 0L
     private var savedAt = 0L
 
+    /** 阅读页正开着。这时不算休息，不能排提醒。 */
+    private var reading = false
+
     private val _view = MutableStateFlow(view())
     val view: StateFlow<GuardView> = _view
 
@@ -67,6 +70,7 @@ class ReadingGuard(private val context: Context, private val settings: SettingsS
     /** 开始（或回到）阅读。 */
     @Synchronized
     fun resume() {
+        reading = true
         refresh()
         lastTick = SystemClock.elapsedRealtime()
         if (cfg.enabled && state.lockedUntil == 0L) {
@@ -91,6 +95,7 @@ class ReadingGuard(private val context: Context, private val settings: SettingsS
 
     @Synchronized
     fun pause() {
+        reading = false
         if (!cfg.enabled) return
         set(state, true)
         schedule()
@@ -131,7 +136,7 @@ class ReadingGuard(private val context: Context, private val settings: SettingsS
 
     fun schedule() {
         cancelAlarm()
-        if (!cfg.enabled || !cfg.notify) return
+        if (!cfg.enabled || !cfg.notify || (reading && state.lockedUntil == 0L)) return
         val at = TimerLogic.notifyAt(state, restMs) ?: return
         if (at <= System.currentTimeMillis()) return
         val am = context.getSystemService(AlarmManager::class.java)
@@ -147,11 +152,11 @@ class ReadingGuard(private val context: Context, private val settings: SettingsS
     }
 
     /** 闹钟到点：此刻若已可以阅读就发通知。 */
+    @Synchronized
     fun onAlarm() {
-        if (!cfg.enabled || !cfg.notify) return
+        if (!cfg.enabled || !cfg.notify || (reading && state.lockedUntil == 0L)) return
         // 某些系统会让闹钟略早到，给两秒余量
-        val s = TimerLogic.settle(state, System.currentTimeMillis() + 2_000, restMs)
-        if (s.lockedUntil > 0) { schedule(); return }
+        if (!TimerLogic.rested(state, System.currentTimeMillis() + 2_000, restMs)) { schedule(); return }
         set(TimerState(), true)
         post()
     }
