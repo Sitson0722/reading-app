@@ -203,7 +203,7 @@ private fun Done(b: BookMeta, onRead: () -> Unit, onInfo: () -> Unit) {
 /** 用人话说明对齐得怎么样。 */
 fun qualityText(b: BookMeta): String = when {
     b.quality < 0 -> ""
-    b.quality < 45 -> "两个版本差别很大，很多段落对不上。请确认是不是同一本书、同一个版本。"
+    b.quality < 50 -> "两个版本差别很大，很多段落对不上。请确认是不是同一本书、同一个版本。"
     b.doubts == 0 -> "两个版本对得很齐，切换时会落在同一句。"
     b.doubts < 20 -> "两个版本基本对齐，有 ${b.doubts} 处译文差别较大，切换时可能偏一两句。"
     else -> "大部分段落对得上，有 ${b.doubts} 处存疑。切换时偶尔会偏几句，可以请 AI 核对一遍。"

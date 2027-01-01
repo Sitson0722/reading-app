@@ -7,6 +7,7 @@ import androidx.profileinstaller.ProfileInstaller
 import com.duiye.reader.ai.AiConfig
 import com.duiye.reader.ai.DeepSeek
 import com.duiye.reader.core.Aligner
+import com.duiye.reader.core.HanFold
 import com.duiye.reader.core.Hyphenator
 import com.duiye.reader.core.Lexicon
 import com.duiye.reader.data.Db
@@ -53,7 +54,7 @@ class App : Application() {
         if (Build.VERSION.SDK_INT >= 29) {
             // 繁体中文版也能用简体词典对齐
             val t by lazy { runCatching { Transliterator.getInstance("Traditional-Simplified") }.getOrNull() }
-            Aligner.simplifier = { s -> t?.let { x -> synchronized(x) { x.transliterate(s) } } ?: s }
+            Aligner.simplifier = HanFold { c -> t?.transliterate(c) ?: c }
         }
         launchIo {
             library.load()

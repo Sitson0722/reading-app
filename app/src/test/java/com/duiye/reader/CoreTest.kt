@@ -25,6 +25,35 @@ class CoreTest {
         assertEquals("Text Mining", Edition(Lang.EN, "B", "", blocks, listOf(Chapter("Text Mining", 0, 1200))).heading(0))
     }
 
+    @Test fun hanFoldAsksOncePerCharacter() {
+        val t2s = mapOf("書" to "书", "讀" to "读", "發" to "发")
+        var asked = 0
+        val f = HanFold { asked++; t2s[it] ?: it }
+        assertEquals("读书 reading，读书发", f.fold("讀書 reading，讀書發"))
+        assertEquals(3, asked)
+        val plain = "已经是简体的书"
+        assertSame(plain, f.fold(plain))
+        f.fold(plain); assertEquals(10, asked)
+    }
+
+    /** 选错了书：两本毫不相干的大部头也要能在手机的内存里对完，并且如实给出很低的可信度。 */
+    @Test fun unrelatedBooksFinishWithLowQuality() {
+        val r = java.util.Random(7)
+        val real = magi.first.blocks.flatMap { it.s.split(' ') }.filter { it.length > 2 }
+        val unknown = List(3000) { String(CharArray(4 + r.nextInt(6)) { "qxzvkjw"[r.nextInt(7)] }) }
+        val zhChars = magi.second.blocks.joinToString("") { it.s }.filter { Text.isHan(it) }
+        val zh = List(5000) { Block(BlockType.P, String(CharArray(12 + r.nextInt(50)) { zhChars[r.nextInt(zhChars.length)] }) + "。") }
+        for (words in listOf(real, unknown)) {
+            val en = List(6000) { Block(BlockType.P, List(8 + r.nextInt(30)) { words[r.nextInt(words.size)] }.joinToString(" ") + ".") }
+            val t = System.nanoTime()
+            val al = Aligner(lex).align(Edition(Lang.EN, "A", "", en, Chapters.build(en, emptyList(), Lang.EN)), Edition(Lang.ZH, "B", "", zh, Chapters.build(zh, emptyList(), Lang.ZH)))
+            println("不相干的书：quality ${al.quality}, ${(System.nanoTime() - t) / 1_000_000}ms")
+            assertTrue(al.quality < 50)
+            assertEquals(0, al.beads.first().e0); assertEquals(6000, al.beads.last().e1); assertEquals(5000, al.beads.last().z1)
+            al.beads.zipWithNext { x, y -> assertEquals(x.e1, y.e0); assertEquals(x.z1, y.z0) }
+        }
+    }
+
     @Test fun sentenceBreakAfterInitial() {
         fun parts(t: String): List<String> { val a = Text.sentenceStarts(t, Lang.EN); return a.indices.map { t.substring(a[it], a.getOrElse(it + 1) { t.length }).trim() } }
         assertEquals(2, parts("They were contracting to a modest and unassuming D. But whenever Mr. James came home he was called Jim.").size)

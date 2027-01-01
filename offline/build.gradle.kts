@@ -244,8 +244,8 @@ val assembleRelease by tasks.registering {
 }
 
 tasks.test {
+    maxHeapSize = "256m" // 与手机上单个应用的内存上限相当，能暴露内存问题
     useJUnit()
     testLogging { events("passed", "failed"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    maxHeapSize = "2g"
     classpath += files(androidJar)
 }

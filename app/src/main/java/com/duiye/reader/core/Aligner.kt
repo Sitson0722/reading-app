@@ -168,7 +168,8 @@ class Aligner(private val lexicon: Lexicon) {
             progress(0.25f + 0.55f * (k + 1) / regions.size)
         }
         val ratio = ratioOf(out, st)
-        val scored = out.map { if (it.fixed || !it.isPair) it else it.copy(conf = confidence(st, it, ratio)) }
+        val trust = trust(st, out)
+        val scored = out.map { if (it.fixed || !it.isPair) it else it.copy(conf = (confidence(st, it, ratio) * trust).toInt()) }
         val smooth = smoothConfidence(scored)
         progress(0.85f)
 
@@ -238,21 +239,24 @@ class Aligner(private val lexicon: Lexicon) {
         val colArg = IntArray(m) { -1 }
         val maxDf = max(3, m / 12)
         val touched = IntList()
+        // seen[j] == word 表示当前这个词已经给第 j 段记过分
+        val seen = IntArray(m)
+        var word = 0
         for (i in e0 until e1) {
             val words = st.enWords[i]
             val heading = st.en[i].heading
             touched.clear()
             for (w in words) {
                 // 同一个词的多个译法对同一段只计一次
-                val seen = touchedSet
-                seen.clear()
+                word++
                 for (k in w.keys) {
                     val post = index[k] ?: continue
                     if (post.size > maxDf) continue
                     val gain = ln(m.toFloat() / post.size).coerceAtLeast(0.1f)
                     for (q in 0 until post.size) {
                         val j = post[q] - z0
-                        if (!seen.add(j)) continue
+                        if (seen[j] == word) continue
+                        seen[j] = word
                         if (acc[j] == 0f) touched.add(j)
                         acc[j] += gain
                     }
@@ -324,7 +328,6 @@ class Aligner(private val lexicon: Lexicon) {
         return prune(chain)
     }
 
-    private val touchedSet = HashSet<Int>()
 
     /** 去掉与前后邻居走势明显不合的孤立锚点。 */
     private fun prune(chain: List<Anchor>): List<Anchor> {
@@ -377,9 +380,20 @@ class Aligner(private val lexicon: Lexicon) {
     private fun dp(st: Stats, e0: Int, e1: Int, z0: Int, z1: Int, ratio: Float, out: MutableList<Bead>, maxMerge: Int = 5) {
         val n = e1 - e0
         val m = z1 - z0
+        // 表格按面积占内存。大块里找不到锚点（多半是选错了书）时，按篇幅比例对半切开，免得撑爆内存
+        if (n.toLong() * m > MAX_CELLS && n > 1 && m > 1) {
+            val e = e0 + n / 2
+            val total = (e0 until e1).sumOf { st.en[it].len.toDouble() }
+            val goal = (e0 until e).sumOf { st.en[it].len.toDouble() } / max(1.0, total) * (z0 until z1).sumOf { st.zh[it].len.toDouble() }
+            var z = z0
+            var sum = 0.0
+            while (z < z1 && sum < goal) sum += st.zh[z++].len
+            z = z.coerceIn(z0 + 1, z1 - 1)
+            dp(st, e0, e, z0, z, ratio, out, maxMerge)
+            dp(st, e, e1, z, z1, ratio, out, maxMerge)
+            return
+        }
         val w = m + 1
-        // 区域过大时只在对角带内计算
-        val band = if (n.toLong() * m <= 1_500_000) max(n, m) else max(250, abs(n - m) + 120)
         val neg = -1e9f
         // 两层：上一步是配对 / 上一步是跳过（连续跳过更便宜，适合整篇序言）
         val best = Array(2) { FloatArray((n + 1) * w) { neg } }
@@ -397,8 +411,7 @@ class Aligner(private val lexicon: Lexicon) {
             if (v > best[layer][k]) { best[layer][k] = v; from[layer][k] = type.toShort() }
         }
         for (i in 0..n) {
-            val center = (i.toLong() * m / n).toInt()
-            for (j in max(0, center - band)..min(m, center + band)) {
+            for (j in 0..m) {
                 val k = i * w + j
                 val a = best[0][k]
                 val b = best[1][k]
@@ -497,6 +510,18 @@ class Aligner(private val lexicon: Lexicon) {
         return (p * 100).toInt()
     }
 
+    /** 整本书有多少成段的配对能找到互译的词。几乎没有时，篇幅再接近也不能算对上，多半是选错了书。 */
+    private fun trust(st: Stats, beads: List<Bead>): Float {
+        var total = 0
+        var backed = 0
+        for (b in beads) {
+            if (!b.isPair || b.fixed || (b.e0 until b.e1).sumOf { st.en[it].len.toInt() } < 60) continue
+            total++
+            if ((b.e0 until b.e1).any { i -> (b.z0 until b.z1).any { j -> st.hits(i, j) != 0L } }) backed++
+        }
+        return if (total < 5) 1f else min(1f, 0.3f + 1.4f * backed / total)
+    }
+
     /** 短句自身证据少，向前后邻居借可信度：两侧都可靠的短段落也可靠。 */
     private fun smoothConfidence(b: List<Bead>): List<Bead> = b.mapIndexed { i, x ->
         if (!x.isPair || x.fixed) x else {
@@ -561,6 +586,8 @@ class Aligner(private val lexicon: Lexicon) {
         private const val HIT = 0.38f
         private val MISS = ln(1 - HIT)
         private const val DAMP = 0.62f
+        /** 一次动态规划最多算多少格，约占 20 MB。 */
+        private const val MAX_CELLS = 1_000_000L
         private const val SKIP_OPEN = 4.2f
         private const val SKIP_MORE = 1.6f
         private val MERGE = floatArrayOf(0f, 2.6f, 4.2f, 5.6f, 6.8f, 7.6f, 8f, 9f)
@@ -591,8 +618,8 @@ class Aligner(private val lexicon: Lexicon) {
 
         /** 繁体转简体（只用于匹配，不改动正文）。由平台层注入，JVM 测试里保持原样。 */
         @Volatile
-        var simplifier: ((String) -> String)? = null
-        private fun simplify(s: String) = simplifier?.invoke(s) ?: s
+        var simplifier: HanFold? = null
+        private fun simplify(s: String) = simplifier?.fold(s) ?: s
 
         private fun lowerBound(a: IntArray, v: Int): Int {
             var lo = 0
@@ -644,4 +671,25 @@ class IntList {
 
     operator fun get(i: Int) = a[i]
     fun clear() { size = 0 }
+}
+
+/**
+ * 逐字折叠汉字，每个字只问一次 [convert]。
+ * 系统的繁简转换对长文本很慢，整本书送进去要等很久；一本书用到的不同汉字只有几千个，记下来查表就快了。
+ */
+class HanFold(private val convert: (String) -> String) {
+    private val table = CharArray(0xA000 - 0x3400)
+
+    @Synchronized
+    fun fold(s: String): String {
+        var out: CharArray? = null
+        for (i in s.indices) {
+            val c = s[i]
+            if (c < '\u3400' || c >= '\uA000') continue
+            val k = c - '\u3400'
+            if (table[k] == '\u0000') table[k] = convert(c.toString()).singleOrNull() ?: c
+            if (table[k] != c) (out ?: s.toCharArray().also { out = it })[i] = table[k]
+        }
+        return out?.concatToString() ?: s
+    }
 }
