@@ -188,7 +188,7 @@ private fun ReaderBody(
         val ch = ed.chapterAt(model.anchor.block)
         val headPad = maxOf(if (model.parallel) (maxWidth - parallelW) / 2 else with(density) { left.toDp() }, 16.dp)
         Row(Modifier.fillMaxWidth().padding(start = headPad, end = headPad, top = topPad - 27.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ed.chapters[ch].title, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ed.heading(ch), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (guard.enabled) "还可读 ${clock(guard.leftMs)}" else rememberClock(), Modifier.padding(start = 12.dp),
                 style = MaterialTheme.typography.labelSmall, color = if (warnNow) p.warn else p.soft,

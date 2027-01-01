@@ -56,6 +56,14 @@ data class Edition(
     val chapters: List<Chapter>,
     val notes: Map<String, String> = emptyMap(),
 ) {
+    /** 显示用的章节名；没有分章的书显示书名。 */
+    fun heading(chapter: Int): String {
+        val t = chapters[chapter].title
+        val whole = if (lang == Lang.ZH) Chapters.WHOLE_ZH else Chapters.WHOLE_EN
+        // 很长的书会再切成几段，名字形如“正文 (2)”
+        return if (title.isNotBlank() && (t == whole || t.startsWith("$whole ("))) title + t.substring(whole.length) else t
+    }
+
     fun chapterAt(block: Int): Int {
         var lo = 0
         var hi = chapters.size - 1

@@ -122,7 +122,7 @@ internal fun BottomChrome(model: ReaderModel, book: OpenBook, paper: Paper, guar
     Surface(Modifier.fillMaxWidth(), color = p.surface, shadowElevation = 12.dp) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 8.dp).widthIn(max = 720.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(ed.chapters[ch].title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ed.heading(ch), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (model.before != null && drag == null) TextButton({ model.goBackBefore() }) { Text("回到跳转前", style = MaterialTheme.typography.labelMedium, color = p.soft) }
                 Text(percent(at), Modifier.padding(start = 8.dp, end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = p.soft)
             }
@@ -213,14 +213,14 @@ internal fun TocSheet(model: ReaderModel, book: OpenBook, meta: BookMeta, onClos
                     itemsIndexed(ed.chapters) { i, c ->
                         // 另一种语言里恰好也从这里起章，就把它的标题一并列出
                         val sub = remember(i) {
-                            other?.let { o -> val t = book.sync.map(model.lang, Pos(c.start)).block; o.chapters[o.chapterAt(t)].takeIf { it.start == t && it.title != c.title }?.title }
+                            other?.let { o -> val t = book.sync.map(model.lang, Pos(c.start)).block; val k = o.chapterAt(t); if (o.chapters[k].start == t && o.heading(k) != ed.heading(i)) o.heading(k) else null }
                         }
                         Row(
                             Modifier.fillMaxWidth().clickable { model.goTo(Pos(c.start)); onClose() }.padding(start = (20 + c.level * 18).dp, end = 20.dp).heightIn(min = 52.dp).padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(c.title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (i == now) FontWeight.SemiBold else FontWeight.Normal, color = if (i == now) p.lang(model.lang) else p.ink)
+                                Text(ed.heading(i), style = MaterialTheme.typography.bodyLarge, fontWeight = if (i == now) FontWeight.SemiBold else FontWeight.Normal, color = if (i == now) p.lang(model.lang) else p.ink)
                                 if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.soft)
                             }
                             Text(percent(book.sync.progress(model.lang, Pos(c.start))), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodySmall, color = p.faint)

@@ -52,8 +52,13 @@ class DeepSeek(private val config: () -> AiConfig) {
     /** 账号当前可用的模型。 */
     suspend fun models(): List<String> = withContext(Dispatchers.IO) {
         call(request("/models").get().build()).use { r ->
-            val o = json.parseToJsonElement(r.body!!.string()).jsonObject
-            o["data"]!!.jsonArray.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+            val text = try { r.body!!.string() } catch (e: IOException) { throw AiException("网络中断，请重试") }
+            try {
+                val o = json.parseToJsonElement(text).jsonObject
+                requireNotNull(o["data"]).jsonArray.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+            } catch (e: IllegalArgumentException) {
+                throw AiException("这个接口地址没有返回预期的内容，请检查地址是否填对")
+            }
         }
     }
 

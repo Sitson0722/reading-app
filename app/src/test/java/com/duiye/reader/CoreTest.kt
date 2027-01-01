@@ -17,6 +17,14 @@ class CoreTest {
         Triple(en, zh, Aligner(lex).align(en, zh))
     }
 
+    @Test fun bookWithoutChaptersShowsItsTitle() {
+        val blocks = List(1200) { Block(BlockType.P, "第${it}段，这里只有正文。") }
+        val ed = Edition(Lang.ZH, "无章书", "", blocks, Chapters.build(blocks, emptyList(), Lang.ZH))
+        assertEquals("无章书", ed.heading(0))
+        assertEquals("无章书 (2)", ed.heading(1))
+        assertEquals("Text Mining", Edition(Lang.EN, "B", "", blocks, listOf(Chapter("Text Mining", 0, 1200))).heading(0))
+    }
+
     @Test fun sentenceBreakAfterInitial() {
         fun parts(t: String): List<String> { val a = Text.sentenceStarts(t, Lang.EN); return a.indices.map { t.substring(a[it], a.getOrElse(it + 1) { t.length }).trim() } }
         assertEquals(2, parts("They were contracting to a modest and unassuming D. But whenever Mr. James came home he was called Jim.").size)

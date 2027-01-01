@@ -98,4 +98,13 @@ class DeepSeekTest {
         assertTrue("繁忙" in message(503))
         assertTrue("Key" in runCatching { runBlocking { api(key = "").stream("s", "u").toList() } }.exceptionOrNull()!!.message!!)
     }
+
+    @Test
+    fun wrongAddressIsExplained() = runBlocking {
+        for (page in listOf("<html>hello</html>", "{}", "data: {}", "[]", "{\"data\":1}")) {
+            handler = { x, _ -> x.reply(200, page) }
+            val e = runCatching { runBlocking { api().models() } }.exceptionOrNull()
+            assertTrue("$page -> $e", e is AiException && "地址" in e.message!!)
+        }
+    }
 }

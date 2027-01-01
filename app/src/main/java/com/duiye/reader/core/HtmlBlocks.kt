@@ -227,6 +227,10 @@ class HtmlBlocks(
 data class TocEntry(val title: String, val block: Int, val level: Int)
 
 object Chapters {
+    /** 整本书没有章节时，唯一一章的占位名。 */
+    const val WHOLE_ZH = "正文"
+    const val WHOLE_EN = "Text"
+
     private const val MAX_BLOCKS = 500
 
     /** 由目录（或标题段落）切出章节，保证首尾相接、覆盖全书，且单章不会过长。 */
@@ -249,7 +253,7 @@ object Chapters {
         val out = ArrayList<Chapter>()
         if (merged.isEmpty() || merged[0].block > 0) {
             val end = merged.firstOrNull()?.block ?: blocks.size
-            val title = if (merged.isEmpty()) (if (lang == Lang.ZH) "正文" else "Text") else (if (lang == Lang.ZH) "卷首" else "Front matter")
+            val title = if (merged.isEmpty()) (if (lang == Lang.ZH) Chapters.WHOLE_ZH else Chapters.WHOLE_EN) else (if (lang == Lang.ZH) "卷首" else "Front matter")
             out.add(Chapter(title, 0, end))
         }
         merged.forEachIndexed { i, e ->
