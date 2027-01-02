@@ -16,7 +16,8 @@ object Platform {
     const val canKeepAwake = true
     const val device = "手机"
     const val press = "长按"
-    const val lookupTip = "查词；按住后拖动可以选短语"
+    const val lookupTip = "查词；按住后拖动，可以选几个词一起查"
+    const val peekTip = "点单词查词，长按拖动选短语"
     const val pageTip = ""
     const val importHint = ""
     const val share = "分享"
@@ -41,7 +42,9 @@ object Platform {
 
 # 查词
 
-长按英文单词查词，按住后拖动可以选短语。内置词典马上给出基本释义；填好 DeepSeek Key 后，还会解释它在这句话里的意思和容易误解的地方。
+长按英文单词查词。内置词典马上给出基本释义；填好 DeepSeek Key 后，还会解释它在这句话里的意思和容易误解的地方。
+
+想查短语，长按后不松手接着拖，几个词会当成一个整体来解释。松手后选区两端有手柄，选少了、选多了都可以拖着改。像 pick the book up 这样被隔开的短语，把整截选上就行。最多可以选到一整句，这时讲的是大意和句子结构。
 
 长按中文句子，会显示对应的英文原句，点里面的单词可以继续查。
 

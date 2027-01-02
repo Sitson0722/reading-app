@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.duiye.reader.App
 import com.duiye.reader.core.Lang
+import com.duiye.reader.core.Words
 import com.duiye.reader.data.OpenBook
 import com.duiye.reader.data.PageTurn
 import com.duiye.reader.data.Settings
@@ -125,7 +126,7 @@ private fun ReaderBody(
     }
 
     val looked = remember(words, settings.markLooked) {
-        if (settings.markLooked) words.filter { it.bookId == book.meta.id }.map { it.word.lowercase() }.filterNot { it in Plain }.toHashSet() else HashSet()
+        if (settings.markLooked) words.filter { it.bookId == book.meta.id }.map { it.word.lowercase() }.filterNot { it in Words.plain }.toHashSet() else HashSet()
     }
     val draw = remember(paper, looked) {
         DrawStyle(paper.ink.toArgb(), paper.dim.toArgb(), p.en.toArgb(), p.en.copy(alpha = 0.45f).toArgb(), looked, paper.dark)
@@ -241,11 +242,6 @@ internal fun flashAlpha(model: ReaderModel): Float {
     LaunchedEffect(f) { delay(900); a.animateTo(0f, tween(900)); model.clearFlash(f) }
     return a.value
 }
-
-/** 太常见的虚词，查过也不划线，否则满页都是。 */
-private val Plain = ("a an the and or but nor so yet if as at by for from in into of off on onto out over to up upon with without than then that this these those there here " +
-    "i me my you your he him his she her it its we us our they them their who whom whose which what when where why how be am is are was were been being do does did done " +
-    "have has had having will would shall should can could may might must not no all any some such one only very just now too more most much many").split(' ').toSet()
 
 /** 插图异步解码，完成后触发重绘。 */
 @Composable

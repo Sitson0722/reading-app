@@ -1,6 +1,5 @@
 package com.duiye.reader.reader
 
-import com.duiye.reader.platform.Platform
 import com.duiye.reader.platform.paper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
@@ -18,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,7 +35,9 @@ import com.duiye.reader.App
 import com.duiye.reader.core.Bead
 import com.duiye.reader.core.Lang
 import com.duiye.reader.core.Pos
+import com.duiye.reader.core.Words
 import com.duiye.reader.data.LookupGesture
+import com.duiye.reader.ui.LocalPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,22 +50,49 @@ import kotlin.math.roundToInt
 import com.duiye.reader.core.Text as Sentences
 
 /** 三种阅读模式共用的触摸逻辑。 */
-internal abstract class TouchBase(val env: ReadEnv, private val haptic: () -> Unit) : ReaderTouch {
+internal abstract class TouchBase(val env: ReadEnv, private val buzz: (HapticFeedbackType) -> Unit) : ReaderTouch {
     val model get() = env.model
 
     /** 命中的语言与文字位置 */
     abstract fun hit(at: Offset): Pair<Lang, Hit>?
 
-    override fun down(at: Offset) = Unit
+    /** 选区一端在屏幕上的位置：所在行的底边。不在屏幕上则为 null。 */
+    abstract fun edge(s: Selection, end: Boolean): Offset?
+
+    protected fun edgeIn(l: BlockLayout, s: Selection, end: Boolean, x: Float, y: Float, from: Int = 0, to: Int = l.lineCount): Offset? {
+        val k = l.para.lineOf(if (end) s.end - 1 else s.start)
+        if (k !in from until to) return null
+        return Offset(x + l.x + TextDraw.charX(l, l.para.lines[k], if (end) s.end else s.start, end), y + (k - from) * l.unit + l.baseline + l.paints.descent * 0.95f)
+    }
+
+    protected var mouse = false
+    override fun down(at: Offset, mouse: Boolean) { this.mouse = mouse }
     override fun instant(at: Offset) = false
     override fun dragStart() = Unit
     override fun drag(dx: Float) = Unit
     override fun dragEnd(velocity: Float) = Unit
 
-    private var base: IntRange? = null
+    private fun haptic() = buzz(HapticFeedbackType.LongPress)
     private var last = Offset.Zero
+    /** 抓住手柄时，手指与它所指的那行字的偏移 */
+    private var hold = Offset.Zero
+    private var before: Selection? = null
 
     private fun side(at: Offset) = CardSide(top = at.y > env.fullH * 0.5f, left = at.x > env.fullW * 0.5f)
+
+    /** 卡片放在离选区更远的一侧；选了好几行时看哪边空得多。 */
+    private fun side(s: Selection): CardSide {
+        val a = edge(s, false) ?: return side(last)
+        val b = edge(s, true) ?: return side(last)
+        return CardSide(top = a.y - env.top > env.fullH - b.y, left = (a.x + b.x) / 2 > env.fullW * 0.5f)
+    }
+
+    private fun begin(block: Int, w: IntRange, at: Offset) {
+        before = null
+        hold = Offset.Zero
+        last = at
+        model.selection = Selection(Lang.EN, block, w.first, w.last + 1)
+    }
 
     override fun longPress(at: Offset): Boolean {
         if (env.chromeOpen()) return false
@@ -71,11 +100,9 @@ internal abstract class TouchBase(val env: ReadEnv, private val haptic: () -> Un
         if (!h.onText) return false
         model.dismissCards()
         if (l == Lang.EN) {
-            val w = model.wordAt(h.layout.para.text, h.char) ?: return false
+            val w = Words.at(h.layout.para.text, h.char) ?: return false
             haptic()
-            base = w
-            last = at
-            model.selection = Selection(l, h.layout.index, w.first, w.last + 1)
+            begin(h.layout.index, w, at)
             return true
         }
         haptic()
@@ -83,22 +110,68 @@ internal abstract class TouchBase(val env: ReadEnv, private val haptic: () -> Un
         return false
     }
 
+    override fun select(from: Offset): Boolean {
+        if (env.chromeOpen()) return false
+        val (l, h) = hit(from) ?: return false
+        if (l != Lang.EN) return false
+        model.dismissCards()
+        val w = Words.at(h.layout.para.text, h.char) ?: return false
+        begin(h.layout.index, w, from)
+        return true
+    }
+
+    override fun grab(at: Offset): Boolean {
+        val s = model.selection?.takeIf { it.handles && model.lookup != null } ?: return false
+        val reach = HANDLE_REACH * env.frame.density
+        val r = HANDLE_R * env.frame.density
+        // 圆点画在字的下方外侧
+        val end = listOf(false, true).mapNotNull { e -> edge(s, e)?.let { p -> Triple(e, p, (at - p - Offset(if (e) r else -r, r)).getDistance()) } }
+            .filter { it.third < reach }.minByOrNull { it.third } ?: return false
+        val text = env.book.en?.blocks?.get(s.block)?.s ?: return false
+        val range = s.start until s.end
+        before = s
+        model.holding.value = true
+        last = at
+        // 手指按在字的下面，算位置时换回那一行字的中间，再往选区里收一点，免得贴着边界来回跳
+        hold = end.second - Offset(if (end.first) r / 2 else -r / 2, env.settings.fontSp * env.frame.density * 0.5f) - at
+        model.selection = s.copy(base = if (end.first) Words.first(text, range) else Words.last(text, range))
+        buzz(HapticFeedbackType.TextHandleMove)
+        return true
+    }
+
+    override fun extend(at: Offset): Boolean {
+        val s = model.selection?.takeIf { it.lang == Lang.EN && model.lookup != null } ?: return false
+        val n = reach(s, at) ?: return true
+        if (n.start != s.start || n.end != s.end) model.relookup(n, side(n))
+        return true
+    }
+
+    /** 选区延伸到 at 处的词；at 在别的段落时，延伸到这句话的头或尾。 */
+    private fun reach(s: Selection, at: Offset): Selection? {
+        val (l, h) = hit(at) ?: return null
+        if (l != Lang.EN) return null
+        val text = env.book.en?.blocks?.get(s.block)?.s ?: return null
+        val char = if (h.layout.index > s.block) text.length - 1 else if (h.layout.index < s.block) 0 else h.char
+        val r = Words.span(text, s.base, char)
+        return s.copy(start = r.first, end = r.last + 1)
+    }
+
     override fun longDrag(at: Offset) {
-        val sel = model.selection ?: return
-        val b = base ?: return
-        val (l, h) = hit(at) ?: return
-        if (l != Lang.EN || h.layout.index != sel.block) return
-        val w = model.wordAt(h.layout.para.text, h.char) ?: return
-        val a = minOf(b.first, w.first)
-        val e = maxOf(b.last, w.last) + 1
-        // 最长选到一个短句，避免整段误选
-        if (e - a > 160 || (a == sel.start && e == sel.end)) return
-        model.selection = sel.copy(start = a, end = e)
+        val s = model.selection ?: return
+        val n = reach(s, at + hold) ?: return
+        if (n.start == s.start && n.end == s.end) return
+        if (before != null) model.adjusting = true
+        buzz(HapticFeedbackType.TextHandleMove)
+        model.selection = n
     }
 
     override fun longEnd() {
-        val s = model.selection ?: return
-        model.openLookup(s.block, s.start, s.end, side(last))
+        val s = (model.selection ?: return).copy(handles = !mouse)
+        val b = before
+        before = null
+        if (b == null) model.openLookup(s.block, s.start, s.end, side(s), sel = s)
+        else if (b.start != s.start || b.end != s.end) model.relookup(s, side(s))
+        else { model.selection = s; model.adjusting = false; model.holding.value = false }
     }
 
     /** 点击先看有没有别的事要做：收起卡片、收起菜单、打开注释、单击查词。 */
@@ -113,8 +186,8 @@ internal abstract class TouchBase(val env: ReadEnv, private val haptic: () -> Un
             if (body != null) { model.note = NoteUi(body, side(at)); return true }
         }
         if (env.settings.lookup == LookupGesture.TAP && l == Lang.EN) {
-            val w = model.wordAt(h.layout.para.text, h.char) ?: return false
-            model.openLookup(h.layout.index, w.first, w.last + 1, side(at))
+            val w = Words.at(h.layout.para.text, h.char) ?: return false
+            model.openLookup(h.layout.index, w.first, w.last + 1, side(at), sel = Selection(l, h.layout.index, w.first, w.last + 1, handles = !mouse))
             return true
         }
         return false
@@ -142,9 +215,29 @@ internal abstract class TouchBase(val env: ReadEnv, private val haptic: () -> Un
 }
 
 @Composable
-private fun rememberHaptic(): () -> Unit {
+private fun rememberHaptic(): (HapticFeedbackType) -> Unit {
     val h = LocalHapticFeedback.current
-    return remember(h) { { h.performHapticFeedback(HapticFeedbackType.LongPress) } }
+    return remember(h) { { h.performHapticFeedback(it) } }
+}
+
+// 手柄圆点的半径、可按的范围（dp）
+private const val HANDLE_R = 9f
+private const val HANDLE_REACH = 30f
+
+/** 选区两端的手柄：水滴形，尖角指着选区的边界。 */
+@Composable
+private fun Handles(touch: TouchBase) {
+    val s = touch.model.selection?.takeIf { it.handles } ?: return
+    val color = LocalPalette.current.lang(s.lang)
+    Canvas(Modifier.fillMaxSize()) {
+        val r = HANDLE_R.dp.toPx()
+        for (end in listOf(false, true)) {
+            val p = touch.edge(s, end) ?: continue
+            val c = p + Offset(if (end) r else -r, r)
+            drawCircle(color, r, c)
+            drawRect(color, if (end) p else Offset(p.x - r, p.y), Size(r, r))
+        }
+    }
 }
 
 /** 音量键、方向键翻页：当前模式把自己的翻页函数挂到 App 上。 */
@@ -307,7 +400,7 @@ internal fun PagedView(env: ReadEnv) {
                 if (model.cardOpen || env.chromeOpen()) return true
                 if (env.settings.lookup == LookupGesture.TAP && hit(at)?.second?.onText == true) return false
                 // 用鼠标双击时落点很准，翻页区里的文字也应该能双击切换，所以点在字上要等第二击
-                return zone(at) != 0 && !nearNote(at) && (Platform.touch || hit(at)?.second?.onText != true)
+                return zone(at) != 0 && !nearNote(at) && (!mouse || hit(at)?.second?.onText != true)
             }
 
             override fun tap(at: Offset) {
@@ -327,6 +420,15 @@ internal fun PagedView(env: ReadEnv) {
                 val h = (item.to - item.from) * item.l.unit
                 if (y > item.y + h + item.l.unit * 0.4f) return null
                 return TextDraw.hit(item.l, x, (y - item.y).coerceIn(0f, h - 1), item.from)?.let { model.lang to it }
+            }
+
+            override fun edge(s: Selection, end: Boolean): Offset? {
+                if (s.lang != model.lang) return null
+                val pages = pager.pages(pager.cur.chapter)
+                for (k in 0 until n) for (it in pages.getOrNull(pager.cur.page + k)?.items.orEmpty()) {
+                    if (it.l.index == s.block) edgeIn(it.l, s, end, env.left + k * (env.frame.width + env.gutter), env.top + it.y, it.from, it.to)?.let { p -> return p }
+                }
+                return null
             }
 
             override fun dragStart() {
@@ -350,6 +452,7 @@ internal fun PagedView(env: ReadEnv) {
                 Spread(env, pager.pages(r.chapter), r.page, if (k == 0) fa else 0f)
             }
         }
+        Handles(touch)
     }
 }
 
@@ -413,9 +516,9 @@ private fun LazyListState.pageBy(scope: CoroutineScope, px: Float) {
 }
 
 /** 滚动中按住是为了停下来，抬手不应触发菜单。 */
-private abstract class ListTouch(env: ReadEnv, haptic: () -> Unit, private val state: LazyListState) : TouchBase(env, haptic) {
+private abstract class ListTouch(env: ReadEnv, haptic: (HapticFeedbackType) -> Unit, private val state: LazyListState) : TouchBase(env, haptic) {
     private var wasMoving = false
-    override fun down(at: Offset) { wasMoving = state.isScrollInProgress }
+    override fun down(at: Offset, mouse: Boolean) { super.down(at, mouse); wasMoving = state.isScrollInProgress }
     override fun tap(at: Offset) { if (!wasMoving && !consumeTap(at)) env.toggleChrome() }
 
     /** 命中的列表项与项内纵坐标 */
@@ -424,6 +527,12 @@ private abstract class ListTouch(env: ReadEnv, haptic: () -> Unit, private val s
         val item = state.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return null
         return item.index to y - item.offset
     }
+
+    /** 列表项在屏幕上的纵坐标；没显示则为 null */
+    protected fun topOf(index: Int): Float? = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.let { env.top + it.offset }
+
+    /** 滚到页眉页脚后面的不算在屏幕上 */
+    protected fun shown(p: Offset?) = p?.takeIf { it.y > env.top && it.y < env.top + env.frame.height + env.frame.density * 8 }
 }
 
 @Composable
@@ -454,6 +563,13 @@ internal fun ScrollView(env: ReadEnv, topPad: Dp, bottomPad: Dp) {
                 val l = engine.block(i)
                 return TextDraw.hit(l, at.x - env.left, (y - l.before).coerceIn(0f, l.bodyH - 1))?.let { model.lang to it }
             }
+
+            override fun edge(s: Selection, end: Boolean): Offset? {
+                if (s.lang != model.lang) return null
+                val y = topOf(s.block) ?: return null
+                val l = engine.block(s.block)
+                return shown(edgeIn(l, s, end, env.left, y + l.before))
+            }
         }
     }
     val marks = env.marks(model.lang, flashAlpha(model))
@@ -472,6 +588,7 @@ internal fun ScrollView(env: ReadEnv, topPad: Dp, bottomPad: Dp) {
                 }
             }
         }
+        Handles(touch)
     }
 }
 
@@ -550,6 +667,12 @@ internal fun ParallelView(env: ReadEnv, sideBySide: Boolean, topPad: Dp, bottomP
                 return at(c, at, y)
             }
             private fun at(c: Cell, at: Offset, y: Float) = TextDraw.hit(c.l, at.x - c.x, (y - c.y).coerceIn(0f, c.l.bodyH - 1))?.let { c.lang to it }
+            override fun edge(s: Selection, end: Boolean): Offset? {
+                val i = env.book.sync.beadAt(s.lang, s.block)
+                val y = topOf(i) ?: return null
+                val c = row(i).cells.firstOrNull { it.lang == s.lang && it.l.index == s.block } ?: return null
+                return shown(edgeIn(c.l, s, end, c.x, y + c.y))
+            }
             override fun near(at: Offset): Pair<Lang, Hit>? {
                 val (i, y) = itemAt(at) ?: return null
                 val cells = row(i).cells.filter { !sideBySide || (at.x < env.fullW / 2) == (it.lang == Lang.EN) }
@@ -581,5 +704,6 @@ internal fun ParallelView(env: ReadEnv, sideBySide: Boolean, topPad: Dp, bottomP
                 }
             }
         }
+        Handles(touch)
     }
 }

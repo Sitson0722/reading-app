@@ -13,7 +13,8 @@ object Platform {
     const val touch = false
     const val device = "电脑"
     const val press = "右键点"
-    const val lookupTip = "查词；也可以按住左键不放，再拖动选短语"
+    const val lookupTip = "查词；按住左键拖动，可以选几个词一起查"
+    const val peekTip = "点单词查词，按住拖动选短语"
     const val pageTip = "。滚轮、空格和方向键也能翻页"
     const val importHint = "也可以把文件直接拖进窗口。"
     const val share = "存为文件"
@@ -46,7 +47,9 @@ object Platform {
 
 # 查词
 
-右键点英文单词查词。想查短语，就按住左键不放，等单词变色后再拖动。内置词典马上给出基本释义；填好 DeepSeek Key 后，还会解释它在这句话里的意思和容易误解的地方。
+右键点英文单词查词。内置词典马上给出基本释义；填好 DeepSeek Key 后，还会解释它在这句话里的意思和容易误解的地方。
+
+想查短语，按住左键拖过这几个词，它们会当成一个整体来解释。选少了、选多了，按住 Shift 再单击要停的那个词就能改。像 pick the book up 这样被隔开的短语，把整截选上就行。最多可以选到一整句，这时讲的是大意和句子结构。
 
 右键点中文句子，会显示对应的英文原句，点里面的单词可以继续查。
 

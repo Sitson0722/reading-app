@@ -43,7 +43,7 @@ fun WordsPage(app: App) {
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
                 for (r in list) {
                     val a = WordPrompt.parse(r.answer)
-                    val cols = listOf(r.word, r.phonetic, a.senses.joinToString("；").ifEmpty { r.brief }, a.inContext, a.confusion, r.sentence, r.zhSentence, r.bookTitle)
+                    val cols = listOf(r.word, r.phonetic, a.senses.joinToString("；").ifEmpty { r.brief }, listOf(a.inContext, a.structure).filter { it.isNotEmpty() }.joinToString(" 结构："), a.confusion, r.sentence, r.zhSentence, r.bookTitle)
                     w.write(cols.joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') } + "\n")
                 }
             }
@@ -86,8 +86,9 @@ private fun WordRow(app: App, r: WordRecord, open: Boolean, onToggle: () -> Unit
             Column(Modifier.padding(end = 12.dp)) {
                 if (open) {
                     val a = remember(r.answer) { WordPrompt.parse(r.answer) }
-                    for (s in a.senses.ifEmpty { listOf(r.brief) }) Text(s, style = MaterialTheme.typography.bodyLarge)
+                    for (s in a.senses.ifEmpty { if (a.whole) emptyList() else listOf(r.brief) }) if (s.isNotEmpty()) Text(s, style = MaterialTheme.typography.bodyLarge)
                     if (a.inContext.isNotEmpty()) Text(a.inContext, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    if (a.structure.isNotEmpty()) Text("句子结构：" + a.structure, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                     if (a.confusion.isNotEmpty()) Text("容易误解：" + a.confusion, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = p.warn)
                 }
                 val line = remember(r.sentence, r.word) {

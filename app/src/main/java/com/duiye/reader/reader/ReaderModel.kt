@@ -16,6 +16,8 @@ import com.duiye.reader.data.Bookmark
 import com.duiye.reader.data.OpenBook
 import com.duiye.reader.data.Settings
 import com.duiye.reader.data.WordRecord
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,8 +29,11 @@ import kotlinx.coroutines.withContext
 /** 切换语言后，对应句子的短暂提示。 */
 class Flash(val lang: Lang, val from: Pos, val to: Pos, val id: Int)
 
-/** 段内选中的词语。 */
-data class Selection(val lang: Lang, val block: Int, val start: Int, val end: Int)
+/**
+ * 段内选中的词语。
+ * base 是扩选的固定点；handles 表示两端带手柄（用手指选的才有，鼠标用 Shift+单击调整）。
+ */
+data class Selection(val lang: Lang, val block: Int, val start: Int, val end: Int, val base: IntRange = start until end, val handles: Boolean = false)
 
 /** 卡片摆放的位置：避开手指所在的那半边。 */
 data class CardSide(val top: Boolean = false, val left: Boolean = false)
@@ -44,6 +49,8 @@ data class LookupUi(
     val sentenceStart: Int,
     val zhSentence: String,
     val dict: DictEntry? = null,
+    /** 选中的短语没有现成词条时，其中认得的短语和词 */
+    val parts: List<DictEntry> = emptyList(),
     val raw: String = "",
     val loading: Boolean = false,
     val error: String? = null,
@@ -348,21 +355,23 @@ class ReaderModel(app: Application, private val bookId: String) : AndroidViewMod
 
     // ---------- 查词 ----------
 
-    /** 以 char 为中心取出一个英文词的范围；不是词则为 null。 */
-    fun wordAt(s: String, char: Int): IntRange? {
-        if (char !in s.indices) return null
-        fun part(i: Int) = i in s.indices && (s[i].isLetter() && s[i] < '\u0250' ||
-            (s[i] == '\'' || s[i] == '’' || s[i] == '-') && i > 0 && i + 1 < s.length && s[i - 1].isLetter() && s[i + 1].isLetter())
-        var c = char
-        if (!part(c)) { if (part(c - 1)) c-- else if (part(c + 1)) c++ else return null }
-        var a = c
-        var b = c
-        while (part(a - 1)) a--
-        while (part(b + 1)) b++
-        return a..b
+    /** 正在拖选区的手柄：先藏起卡片，露出下面的字。 */
+    var adjusting by mutableStateOf(false)
+    /** 手指正按着手柄：选区还没定，先不联网。 */
+    val holding = MutableStateFlow(false)
+
+    /** 这一轮查词（含改选）新记入生词本的条目；改选后只留最后一次的，选错的不留。 */
+    private val fresh = LinkedHashSet<Pair<String, String>>()
+
+    /** 在 s 的基础上改选后重新查。 */
+    fun relookup(s: Selection, side: CardSide) {
+        openLookup(s.block, s.start, s.end, side, sel = s, again = true)
     }
 
-    fun openLookup(block: Int, start: Int, end: Int, side: CardSide = CardSide(), force: Boolean = false) {
+    /**
+     * sel 为空时按起止位置新建选区。again 表示是对刚才那次查词的修正。
+     */
+    fun openLookup(block: Int, start: Int, end: Int, side: CardSide = CardSide(), force: Boolean = false, sel: Selection? = null, again: Boolean = false) {
         val b = book ?: return
         val en = b.en ?: return
         val text = en.blocks[block].s
@@ -375,29 +384,48 @@ class ReaderModel(app: Application, private val bookId: String) : AndroidViewMod
         val zh = zhFor(block, start)
         peek = null
         note = null
-        selection = Selection(Lang.EN, block, start, end)
+        adjusting = false
+        selection = sel ?: selection?.takeIf { force } ?: Selection(Lang.EN, block, start, end)
         val rec = app.db.find(word, sentence)
+        if (!again && !force) fresh.clear()
+        val undo = fresh - (word to sentence)
+        if (rec == null) fresh.add(word to sentence)
         val cached = rec?.answer?.takeIf { it.isNotEmpty() && !force }
         val hasKey = app.settings.hasKey.value
         lookup = LookupUi(block, start, end, word, sentence, from, zh, raw = cached.orEmpty(), loading = cached == null && hasKey, needKey = !hasKey && cached == null, record = rec, side = side)
-        lookupJob?.cancel()
+        val before = lookupJob
+        before?.cancel()
+        holding.value = false // 必须在取消之后，不然旧选区的请求会趁机发出去
         lookupJob = viewModelScope.launch {
-            val dict = withContext(Dispatchers.IO) { app.lexicon().lookup(word) }
-            lookup = lookup?.copy(dict = dict)
+            val kind = WordPrompt.kind(word, sentence)
+            val found = withContext(Dispatchers.IO) { app.lexicon().let { if (kind == WordPrompt.Kind.WORD) PhraseEntry(it.lookup(word), emptyList()) else it.phrase(word) } }
+            val dict = found.whole
+            lookup = lookup?.copy(dict = dict, parts = found.parts)
+            if (undo.isNotEmpty()) {
+                before?.join()
+                for ((w, s) in undo) app.db.find(w, s)?.takeIf { !it.starred }?.let { app.db.remove(it.id) }
+            }
+            // 用手指选的多半还要调一下两端：稍等一会儿再记录、再联网，这期间改选就不算数
+            if (selection?.handles == true && cached == null && !force) {
+                delay(500)
+                holding.first { !it }
+            }
             var record = rec ?: WordRecord(word = word, sentence = sentence, zhSentence = zh, bookId = bookId, bookTitle = b.meta.title)
-            record = record.copy(phonetic = dict?.phonetic ?: record.phonetic, brief = brief(dict) ?: record.brief)
-            if (rec == null && dict != null) record = app.db.save(record).also { r -> lookup = lookup?.copy(record = r) }
+            record = record.copy(phonetic = dict?.phonetic ?: record.phonetic, brief = brief(dict) ?: brief(found.parts) ?: record.brief)
+            if (rec == null && (dict != null || found.parts.isNotEmpty() && kind == WordPrompt.Kind.PHRASE)) record = app.db.save(record).also { r -> lookup = lookup?.copy(record = r) }
             if (cached != null || !hasKey) return@launch
             try {
                 var last = ""
-                app.ai.stream(WordPrompt.SYSTEM, WordPrompt.user(word, sentence, text.substring(0, from), zh, b.meta.titleEn)).collect { t ->
+                app.ai.stream(WordPrompt.system(kind), WordPrompt.user(word, sentence, text.substring(0, from), zh, b.meta.titleEn)).collect { t ->
                     last = t
                     lookup = lookup?.copy(raw = t)
                 }
                 val a = WordPrompt.parse(last)
+                val gist = a.senses.firstOrNull() ?: a.inContext.take(40)
                 record = record.copy(
                     answer = last, phonetic = record.phonetic.ifEmpty { a.phonetic.trim('/') },
-                    brief = record.brief.ifEmpty { a.senses.firstOrNull() ?: a.inContext.take(40) },
+                    // 有词条就用词条的；逐词列出的只是垫底，有了整体的解释就换掉
+                    brief = if (dict != null) record.brief.ifEmpty { gist } else gist.ifEmpty { record.brief },
                 )
                 record = app.db.save(record)
                 lookup = lookup?.copy(loading = false, record = record)
@@ -412,6 +440,7 @@ class ReaderModel(app: Application, private val bookId: String) : AndroidViewMod
     }
 
     private fun brief(d: DictEntry?) = d?.senses(1)?.firstOrNull()?.take(60)
+    private fun brief(parts: List<DictEntry>) = parts.take(3).joinToString("；") { d -> d.word + " " + d.senses(1).firstOrNull().orEmpty().take(24) }.ifEmpty { null }
 
     private fun zhFor(block: Int, char: Int): String {
         val b = book ?: return ""
@@ -452,10 +481,12 @@ class ReaderModel(app: Application, private val bookId: String) : AndroidViewMod
 
     fun dismissCards() {
         lookupJob?.cancel()
+        holding.value = false
         lookup = null
         peek = null
         note = null
         selection = null
+        adjusting = false
     }
 
     val cardOpen get() = lookup != null || peek != null || note != null

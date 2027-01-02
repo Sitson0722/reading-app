@@ -14,7 +14,7 @@
 
 # ECDICT 英汉词典
 
-© Linwei。MIT License。内置词典取其中常用的约六万五千词。
+© Linwei。MIT License。内置词典取其中常用的约六万五千词和四万多条短语。
 
 # Lucide
 
