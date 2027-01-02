@@ -1,0 +1,18 @@
+# 等价于 AGP 自带的 proguard-android-optimize.txt 中本项目用得到的部分
+-allowaccessmodification
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,AnnotationDefault,SourceFile,LineNumberTable
+-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
+-keepclassmembers enum * { public static **[] values(); public static ** valueOf(java.lang.String); }
+-keepclassmembers class * implements android.os.Parcelable { public static final ** CREATOR; }
+-keep class androidx.annotation.Keep
+-keep @androidx.annotation.Keep class * { *; }
+-keepclasseswithmembers class * { @androidx.annotation.Keep <methods>; }
+-dontwarn androidx.window.extensions.**
+-dontwarn androidx.window.sidecar.**
+-dontwarn javax.annotation.**
+-dontwarn org.jspecify.annotations.**
+-dontwarn com.google.re2j.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**

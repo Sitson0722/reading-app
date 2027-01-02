@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=对页
+Name[en]=Duiye
+GenericName=双语阅读器
+GenericName[en]=Bilingual Reader
+Comment=英文版和中文版合成一本，随时切换，停在同一句
+Exec=/opt/duiye/bin/duiye %F
+Icon=duiye
+Terminal=false
+Categories=Office;Viewer;Education;
+Keywords=reader;epub;mobi;bilingual;阅读;电子书;双语;
+MimeType=application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.ebook;application/vnd.amazon.mobi8-ebook;
+StartupWMClass=com-duiye-reader-MainKt
+StartupNotify=true

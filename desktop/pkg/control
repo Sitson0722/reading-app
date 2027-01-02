@@ -1,0 +1,13 @@
+Package: duiye
+Version: @VERSION@
+Architecture: amd64
+Maintainer: duiye <noreply@example.invalid>
+Installed-Size: @SIZE@
+Section: text
+Priority: optional
+Depends: libc6 (>= 2.27), libgl1, libx11-6, libxext6, libxi6, libxrender1, libxtst6, libfontconfig1, libfreetype6, zlib1g
+Recommends: libnotify-bin, zenity, fonts-noto-cjk, speech-dispatcher, libgtk-3-0 | libgtk-3-0t64
+Description: 中英双语阅读器，随时切换语言并停在同一句
+ 同一本书的英文版和中文版合成一本，双击任意一句就切换到另一种语言的同一处。
+ 右键点单词查词义，也可接入 DeepSeek 解释它在句子里的意思；
+ 还能限制每次阅读的时长，休息够了再弹出通知。
