@@ -1,4 +1,4 @@
-package com.duiye.reader.ui
+package com.duiye.reader.platform
 
 import android.content.Context
 import android.speech.tts.TextToSpeech

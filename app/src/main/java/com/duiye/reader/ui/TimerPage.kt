@@ -1,14 +1,7 @@
 package com.duiye.reader.ui
 
-import android.Manifest
-import android.app.NotificationManager
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings as Sys
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.duiye.reader.platform.Reminders
+import com.duiye.reader.platform.rememberNotifyPermission
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -20,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -28,11 +20,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.duiye.reader.App
 import com.duiye.reader.data.TimerConfig
 import com.duiye.reader.timer.GuardView
-import com.duiye.reader.timer.ReadingGuard
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -51,10 +41,9 @@ private fun span(min: Int) = when {
 /** 定时的全部选项；阅读页的面板与“定时”页共用。 */
 @Composable
 fun TimerControls(c: TimerConfig, onChange: (TimerConfig) -> Unit) {
-    val context = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val ask = rememberNotifyPermission()
     val apply: (TimerConfig) -> Unit = { n ->
-        if (n.enabled && n.notify && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (n.enabled && n.notify) ask()
         onChange(n)
     }
     var edit by remember { mutableIntStateOf(0) }
@@ -97,7 +86,7 @@ private fun NumberDialog(title: String, value: Int, onClose: () -> Unit, onDone:
             OutlinedTextField(
                 t, { v -> v.text.filter(Char::isDigit).take(4).let { t = if (it == v.text) v else TextFieldValue(it, TextRange(it.length)) } }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, suffix = { Text("分钟") }, isError = !ok,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions { if (ok) onDone(n) }, supportingText = { Text("1 到 2880 分钟（两天）") },
+                keyboardActions = KeyboardActions { t.text.toIntOrNull()?.takeIf { it in 1..2880 }?.let(onDone) }, supportingText = { Text("1 到 2880 分钟（两天）") },
             )
         },
         confirmButton = { TextButton({ if (ok) onDone(n) }, enabled = ok) { Text("确定") } },
@@ -169,25 +158,4 @@ private fun Status(g: GuardView, now: Long) {
 private fun Stat(label: String, value: String, modifier: Modifier) = Column(modifier) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.soft)
     Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium)
-}
-
-/** 通知相关的检查：权限没开就直接说明并给出入口。 */
-@Composable
-private fun Reminders(app: App) {
-    val context = LocalContext.current
-    val nm = context.getSystemService(NotificationManager::class.java)
-    var on by remember { mutableStateOf(nm.areNotificationsEnabled()) }
-    LifecycleResumeEffect(Unit) { on = nm.areNotificationsEnabled(); onPauseOrDispose { } }
-    var sent by remember { mutableStateOf(false) }
-    Spacer(Modifier.height(12.dp))
-    Panel {
-        if (!on) SettingRow("通知权限没有打开", "打开后才能在可以再读时提醒你", onClick = {
-            context.startActivity(Intent(Sys.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Sys.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }) { Text("去打开", style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.warn) }
-        else SettingRow("发一条测试通知", if (sent) "已发送，请看通知栏" else "看看提醒长什么样", onClick = { app.guard.post(); sent = true }) { Glyph(Icons.Bell, tint = LocalPalette.current.soft) }
-        Hairline(Modifier.padding(horizontal = 16.dp))
-        SettingRow("收不到提醒？", "小米、华为、OPPO、vivo 等手机请允许本应用自启动，并把省电策略设为不限制", onClick = {
-            context.startActivity(Intent(Sys.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }) { Glyph(Icons.External, tint = LocalPalette.current.soft, size = 18.dp) }
-    }
 }

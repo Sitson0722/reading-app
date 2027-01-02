@@ -1,6 +1,7 @@
 package com.duiye.reader.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.duiye.reader.platform.Platform
+import com.duiye.reader.platform.systemDark
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +90,7 @@ val LocalLatin = staticCompositionLocalOf<FontFamily> { FontFamily.Serif }
 
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.SYSTEM -> systemDark()
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true
 }
@@ -127,7 +128,7 @@ private val shapes = Shapes(
 )
 
 private val type = Typography().run {
-    fun TextStyle.t(size: Int, line: Int, w: FontWeight = FontWeight.Normal) = copy(fontSize = size.sp, lineHeight = line.sp, fontWeight = w, letterSpacing = 0.sp)
+    fun TextStyle.t(size: Int, line: Int, w: FontWeight = FontWeight.Normal) = copy(fontFamily = Platform.uiFont ?: fontFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = w, letterSpacing = 0.sp)
     copy(
         headlineMedium = headlineMedium.t(26, 34, FontWeight.SemiBold),
         titleLarge = titleLarge.t(20, 28, FontWeight.SemiBold),

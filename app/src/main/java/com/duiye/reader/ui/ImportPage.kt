@@ -1,5 +1,6 @@
 package com.duiye.reader.ui
 
+import com.duiye.reader.platform.Platform
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -117,7 +118,7 @@ fun ImportPage(m: ImportModel, onBack: () -> Unit, openBook: (String) -> Unit, o
         val done = m.done
         if (done != null) Done(done, { openBook(done.id) }, { openInfo(done.id) })
         else Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Text("同一本书的英文版和中文版合成一本，之后就能随时切换、停在同一处。可以一次选两个文件，语言会自动识别。", style = MaterialTheme.typography.bodyMedium, color = p.soft)
+            Text("同一本书的英文版和中文版合成一本，之后就能随时切换、停在同一处。可以一次选两个文件，语言会自动识别。" + Platform.importHint, style = MaterialTheme.typography.bodyMedium, color = p.soft)
             Spacer(Modifier.height(18.dp))
             val t = m.target
             BoxWithConstraints {

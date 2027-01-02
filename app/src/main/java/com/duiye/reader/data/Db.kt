@@ -50,7 +50,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "duiye.db", null, 1) {
     val stats: StateFlow<ReadStats> = _stats
 
     private fun Cursor.record() = WordRecord(
-        getLong(0), getString(1), getString(2), getString(3).orEmpty(), getString(4).orEmpty(), getString(5).orEmpty(),
+        getLong(0), getString(1).orEmpty(), getString(2).orEmpty(), getString(3).orEmpty(), getString(4).orEmpty(), getString(5).orEmpty(),
         getString(6).orEmpty(), getString(7).orEmpty(), getString(8).orEmpty(), getInt(9) == 1, getLong(10),
     )
 

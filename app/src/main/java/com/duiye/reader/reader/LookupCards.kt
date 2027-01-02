@@ -1,5 +1,7 @@
 package com.duiye.reader.reader
 
+import com.duiye.reader.platform.Speaker
+import com.duiye.reader.platform.Platform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn

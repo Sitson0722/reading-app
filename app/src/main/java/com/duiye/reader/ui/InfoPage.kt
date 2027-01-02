@@ -1,10 +1,9 @@
 package com.duiye.reader.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.widget.Toast
+import com.duiye.reader.platform.Platform
+import com.duiye.reader.platform.clipText
+import com.duiye.reader.platform.copyText
+import com.duiye.reader.platform.shareText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,17 +23,6 @@ import com.duiye.reader.data.OpenBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-fun copyText(context: Context, text: String, done: String = "已复制") {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("对页", text))
-    Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
-}
-
-fun shareText(context: Context, text: String) =
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-
-fun clipText(context: Context): String =
-    context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
 
 @Composable
 fun InfoPage(app: App, id: String, onBack: () -> Unit, openBook: (String) -> Unit, attach: (String) -> Unit, onChanged: () -> Unit) {
@@ -123,7 +111,7 @@ private fun Refine(app: App, b: BookMeta, onChanged: () -> Unit) {
             else list.forEachIndexed { i, t ->
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text((if (list.size > 1) "第 ${i + 1} 份，" else "") + "约 ${(t.length + 500) / 1000} 千字", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    IconBtn(Icons.Share, "分享") { shareText(context, t) }
+                    IconBtn(Icons.Share, Platform.share) { shareText(context, t) }
                     LineButton("复制", icon = Icons.Copy) { copyText(context, t, "已复制，去粘贴给 AI 吧") }
                 }
             }

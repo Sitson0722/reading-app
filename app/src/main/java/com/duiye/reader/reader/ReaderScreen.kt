@@ -1,7 +1,7 @@
 package com.duiye.reader.reader
 
-import android.app.Activity
-import android.view.WindowManager
+import com.duiye.reader.platform.ReadingWindow
+import com.duiye.reader.platform.SystemBars
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -22,13 +22,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,35 +69,10 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onOpenSettings: () -> U
     }
 }
 
-/** 隐藏或显示系统栏；离开时恢复。 */
-@Composable
-fun SystemBars(visible: Boolean, darkIcons: Boolean) {
-    val view = LocalView.current
-    val window = (view.context as? Activity)?.window ?: return
-    val ctl = remember(view) { WindowCompat.getInsetsController(window, view) }
-    LaunchedEffect(visible, darkIcons) {
-        ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        ctl.isAppearanceLightStatusBars = darkIcons
-        ctl.isAppearanceLightNavigationBars = darkIcons
-        if (visible) ctl.show(WindowInsetsCompat.Type.systemBars()) else ctl.hide(WindowInsetsCompat.Type.systemBars())
-    }
-    DisposableEffect(Unit) { onDispose { ctl.show(WindowInsetsCompat.Type.systemBars()) } }
-}
-
-@Composable
-private fun ReadingWindow(settings: Settings) {
-    val window = (LocalView.current.context as? Activity)?.window ?: return
-    DisposableEffect(settings.keepScreenOn) {
-        if (settings.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
-    DisposableEffect(settings.brightness) {
-        window.attributes = window.attributes.apply { screenBrightness = if (settings.brightness < 0) -1f else settings.brightness.coerceIn(0.01f, 1f) }
-        onDispose { window.attributes = window.attributes.apply { screenBrightness = -1f } }
-    }
-}
-
 enum class Sheet { NONE, TOC, STYLE, TIMER }
+
+/** 键盘快捷键对应的动作。 */
+enum class ReaderKey { SWITCH, PARALLEL, TOC, STYLE, MENU, BOOKMARK, NIGHT, BIGGER, SMALLER }
 
 @Composable
 private fun ReaderBody(
@@ -131,6 +102,27 @@ private fun ReaderBody(
     LaunchedEffect(warnNow) { if (warnNow) model.toast = "还剩 1 分钟，读完这一段就休息吧" }
 
     BackHandler { if (model.cardOpen) model.dismissCards() else if (chrome) chrome = false else onBack() }
+
+    val toggleNight = { app.settings.update { s -> s.copy(theme = if (paper.dark) ThemeMode.LIGHT else ThemeMode.DARK) } }
+    val onKey by rememberUpdatedState<(ReaderKey) -> Unit> { k ->
+        when (k) {
+            ReaderKey.SWITCH -> if (model.parallel) model.leaveParallel(model.lang.other) else model.switchLang()
+            ReaderKey.PARALLEL -> model.setParallelMode(!model.parallel)
+            ReaderKey.TOC -> { chrome = false; sheet = Sheet.TOC }
+            ReaderKey.STYLE -> { chrome = false; sheet = Sheet.STYLE }
+            ReaderKey.MENU -> chrome = !chrome
+            ReaderKey.BOOKMARK -> model.toggleBookmark()
+            ReaderKey.NIGHT -> toggleNight()
+            ReaderKey.BIGGER, ReaderKey.SMALLER -> app.settings.update { it.copy(fontSp = (it.fontSp + if (k == ReaderKey.BIGGER) 1 else -1).coerceIn(12f, 36f)) }
+        }
+    }
+    // 面板或引导挡在前面时不响应
+    val free = sheet == Sheet.NONE && settings.seenGuide
+    DisposableEffect(free) {
+        val f: (ReaderKey) -> Unit = { onKey(it) }
+        if (free) app.readerKeys = f
+        onDispose { if (app.readerKeys === f) app.readerKeys = null }
+    }
 
     val looked = remember(words, settings.markLooked) {
         if (settings.markLooked) words.filter { it.bookId == book.meta.id }.map { it.word.lowercase() }.filterNot { it in Plain }.toHashSet() else HashSet()
@@ -201,7 +193,7 @@ private fun ReaderBody(
             TopChrome(model, book, meta, onBack, onBookInfo)
         }
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            BottomChrome(model, book, paper, guard, { sheet = it; chrome = false }, { model.setParallelMode(!model.parallel); chrome = false }) { app.settings.update { s -> s.copy(theme = if (paper.dark) ThemeMode.LIGHT else ThemeMode.DARK) } }
+            BottomChrome(model, book, paper, guard, { sheet = it; chrome = false }, { model.setParallelMode(!model.parallel); chrome = false }, toggleNight)
         }
 
         LookupLayer(model, wide, topPad, onOpenSettings)

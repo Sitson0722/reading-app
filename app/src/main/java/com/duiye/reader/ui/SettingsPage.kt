@@ -1,5 +1,8 @@
 package com.duiye.reader.ui
 
+import com.duiye.reader.platform.Platform
+import com.duiye.reader.platform.copyText
+import com.duiye.reader.platform.shareText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +38,7 @@ fun SettingsPage(app: App, open: (String) -> Unit) {
         PageTitle("设置")
         Column(Modifier.padding(horizontal = 16.dp)) {
             Panel {
-                SettingRow("DeepSeek 查词", if (hasKey) "已填写 Key" else "填写 Key 后，长按单词能看到它在句子里的意思", onClick = { open("key") }) {
+                SettingRow("DeepSeek 查词", if (hasKey) "已填写 Key" else "填写 Key 后，${Platform.press}单词能看到它在句子里的意思", onClick = { open("key") }) {
                     if (!hasKey) Tag("未设置", p.warn) else arrow()
                 }
             }
@@ -47,14 +50,14 @@ fun SettingsPage(app: App, open: (String) -> Unit) {
                     Text("夜间模式", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal))
                     Segments(listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "日间", ThemeMode.DARK to "夜间"), s.theme, Modifier.padding(top = 10.dp).fillMaxWidth()) { v -> set { it.copy(theme = v) } }
                     Text("查词手势", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal))
-                    Segments(listOf(LookupGesture.LONG_PRESS to "长按单词", LookupGesture.TAP to "单击单词"), s.lookup, Modifier.padding(top = 10.dp).fillMaxWidth()) { v -> set { it.copy(lookup = v) } }
+                    Segments(listOf(LookupGesture.LONG_PRESS to "${Platform.press}单词", LookupGesture.TAP to "单击单词"), s.lookup, Modifier.padding(top = 10.dp).fillMaxWidth()) { v -> set { it.copy(lookup = v) } }
                     if (s.lookup == LookupGesture.TAP) Text("单击英文会查词；翻页请点页边空白处，或左右滑动", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = p.soft)
                 }
                 Hairline(Modifier.padding(horizontal = 16.dp))
                 SwitchRow("右下角显示语言切换钮", "关掉后仍可双击句子切换", s.floatingSwitch) { v -> set { it.copy(floatingSwitch = v) } }
                 SwitchRow("给查过的词加下划线", null, s.markLooked) { v -> set { it.copy(markLooked = v) } }
-                SwitchRow("音量键翻页", null, s.volumeKeys) { v -> set { it.copy(volumeKeys = v) } }
-                SwitchRow("阅读时屏幕常亮", null, s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
+                if (Platform.touch) SwitchRow("音量键翻页", null, s.volumeKeys) { v -> set { it.copy(volumeKeys = v) } }
+                if (Platform.canKeepAwake) SwitchRow("阅读时屏幕常亮", null, s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
             }
             SectionLabel("帮助")
             Panel {
@@ -63,7 +66,7 @@ fun SettingsPage(app: App, open: (String) -> Unit) {
                 SettingRow("开源许可", null, onClick = { open("licences") }, trailing = arrow)
             }
             val context = LocalContext.current
-            val v = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+            val v = remember { Platform.version(context) }
             Text("对页 $v", Modifier.padding(top = 20.dp).align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = p.faint)
         }
     }
@@ -111,11 +114,11 @@ fun KeyPage(app: App, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         SubBar("DeepSeek 查词", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Text("长按英文单词时，把这个词和它所在的句子发给 DeepSeek，得到词义、句中含义和容易误解的地方。没有 Key 也能用内置词典查基本释义。", style = MaterialTheme.typography.bodyMedium, color = p.soft)
+            Text("${Platform.press}英文单词时，把这个词和它所在的句子发给 DeepSeek，得到词义、句中含义和容易误解的地方。没有 Key 也能用内置词典查基本释义。", style = MaterialTheme.typography.bodyMedium, color = p.soft)
             OutlinedTextField(
                 key, { key = it; state = null }, Modifier.padding(top = 18.dp).fillMaxWidth(), label = { Text("API Key") }, singleLine = true, shape = RoundedCornerShape(12.dp),
                 placeholder = { Text(if (hasKey) "已保存，输入新的可替换" else "sk-…") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                supportingText = { Text("加密保存在本机，只会发给下面的接口地址") },
+                supportingText = { Text(Platform.keyNote) },
             )
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SolidButton(if (busy) "正在连接" else if (key.isNotBlank()) "保存并测试" else "测试连接", Modifier.weight(1f), enabled = !busy && (key.isNotBlank() || hasKey)) {
@@ -160,10 +163,10 @@ fun PromptPage(app: App, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         SubBar("交给 AI 处理的要求", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Text("一般不需要这一步：直接导入两个版本，手机会自动对齐。如果译本改动很大，或者手里的文件很乱，可以把下面的要求和两本书一起发给 AI，再把它输出的文本存成 .txt 导入。", style = MaterialTheme.typography.bodyMedium, color = p.soft)
+            Text("一般不需要这一步：直接导入两个版本，${Platform.device}会自动对齐。如果译本改动很大，或者手里的文件很乱，可以把下面的要求和两本书一起发给 AI，再把它输出的文本存成 .txt 导入。", style = MaterialTheme.typography.bodyMedium, color = p.soft)
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SolidButton("复制全部要求", Modifier.weight(1f), icon = Icons.Copy) { copyText(context, text) }
-                LineButton("分享", icon = Icons.Share) { shareText(context, text) }
+                LineButton(Platform.share, icon = Icons.Share) { shareText(context, text) }
             }
             Panel { SelectionContainer { Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) } }
         }
@@ -171,7 +174,7 @@ fun PromptPage(app: App, onBack: () -> Unit) {
 }
 
 @Composable
-fun HelpPage(onBack: () -> Unit) = TextPage("使用说明", onBack, helpText)
+fun HelpPage(onBack: () -> Unit) = TextPage("使用说明", onBack, Platform.help)
 
 @Composable
 fun LicencePage(app: App, onBack: () -> Unit) {
@@ -192,43 +195,3 @@ private fun TextPage(title: String, onBack: () -> Unit, text: String) {
         }
     }
 }
-
-private val helpText = """
-# 切换语言
-
-双击正文里的任意一句，会换成另一种语言，并停在这一句的译文上，这一句会短暂高亮。
-
-点右下角的 EN / 中，会从这一页的开头切换。没翻页之前再点一次，会回到原来那一页。
-
-如果某一段只在一个版本里有（译者序、删节、注释），会跳到最近的对应处，并提示你。
-
-# 对照阅读
-
-打开菜单点“对照”。平板横屏时左英右中，手机和竖屏时一段英文一段中文。双击某一句，就只用那种语言接着读。
-
-# 查词
-
-长按英文单词查词，按住后拖动可以选短语。内置词典马上给出基本释义；填好 DeepSeek Key 后，还会解释它在这句话里的意思和容易误解的地方。
-
-长按中文句子，会显示对应的英文原句，点里面的单词可以继续查。
-
-查过的词都记在“生词”里，带着原句和译文，可以导出成表格，再导入 Anki。
-
-# 定时
-
-在“定时”里设定每次最多读多久、读完至少休息多久。只有停在阅读页时才计时，离开或锁屏就暂停。
-
-时间用完会停在休息页，书签和进度都已保存。休息够了会弹出通知，点通知直接回到刚才那一页。
-
-打开严格模式后，休息期间不能提前开始。
-
-# 对齐不准怎么办
-
-在书籍信息里能看到对齐的可信度。有存疑的段落时，可以点“复制”，发给任意 AI，再把回复粘贴回来，会按它给的对应关系重新对齐。
-
-如果可信度很低，多半是两个版本不一样，比如一个是节选或缩写本，换一个版本导入最有效。
-
-# 翻页
-
-点左右两侧或左右滑动翻页，音量键也可以。点中间打开菜单。在“外观”里可以改成上下滚动。
-"""

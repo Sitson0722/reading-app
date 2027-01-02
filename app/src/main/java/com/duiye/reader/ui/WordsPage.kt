@@ -1,5 +1,7 @@
 package com.duiye.reader.ui
 
+import com.duiye.reader.platform.Speaker
+import com.duiye.reader.platform.Platform
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +58,7 @@ fun WordsPage(app: App) {
                 Segments(listOf(false to "全部", true to "收藏"), starred, Modifier.width(140.dp)) { starred = it }
             }
         }
-        if (all.isEmpty()) item { Empty("还没有查过词", "读英文时长按单词，查过的词和它所在的句子会记在这里") }
+        if (all.isEmpty()) item { Empty("还没有查过词", "读英文时${Platform.press}单词，查过的词和它所在的句子会记在这里") }
         else if (list.isEmpty()) item { Empty(if (q.isNotBlank()) "没有找到" else "还没有收藏", if (q.isNotBlank()) "换个拼写试试" else "在查词卡片上点星标，就会出现在这里") }
         items(list, key = { it.id }) { r -> WordRow(app, r, open == r.id) { open = if (open == r.id) 0 else r.id } }
     }

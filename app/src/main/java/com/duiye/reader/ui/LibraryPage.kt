@@ -1,5 +1,6 @@
 package com.duiye.reader.ui
 
+import com.duiye.reader.platform.Platform
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.LocalTextStyle
@@ -82,7 +83,7 @@ fun LibraryPage(app: App, openBook: (String) -> Unit, openImport: () -> Unit, op
             if (recent != null) item(span = { GridItemSpan(maxLineSpan) }) { Continue(app, recent) { openBook(recent.id) } }
             items(books, key = { it.id }) { b ->
                 Column(
-                    Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
+                    Modifier.clip(RoundedCornerShape(8.dp)).secondaryClick(b.id) { openInfo(b.id) }.combinedClickable(
                         onLongClickLabel = "书籍信息", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openInfo(b.id) }, onClickLabel = "打开",
                     ) { openBook(b.id) }
                 ) {
@@ -102,7 +103,7 @@ fun LibraryPage(app: App, openBook: (String) -> Unit, openImport: () -> Unit, op
             if (loaded && books.size <= 1) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).padding(20.dp)) {
                     Text("导入你的第一本双语书", style = MaterialTheme.typography.titleMedium)
-                    Text("选同一本书的英文版和中文版，支持 EPUB、MOBI、AZW3、TXT。对齐在手机上完成，不需要联网。", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = p.soft)
+                    Text("选同一本书的英文版和中文版，支持 EPUB、MOBI、AZW3、TXT。对齐在${Platform.device}上完成，不需要联网。", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = p.soft)
                     SolidButton("选择文件", Modifier.padding(top = 14.dp), icon = Icons.Plus, onClick = openImport)
                 }
             }

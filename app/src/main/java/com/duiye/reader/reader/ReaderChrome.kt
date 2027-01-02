@@ -1,5 +1,6 @@
 package com.duiye.reader.reader
 
+import com.duiye.reader.platform.Platform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -166,9 +167,9 @@ internal fun Guide(both: Boolean, settings: Settings, onDone: () -> Unit) {
                     Tip("双击一句话", "换成另一种语言，从同一句接着读")
                     Tip("点右下角 EN / 中", "从这一页的开头切换；再点一次回到原来那一页")
                 }
-                Tip(if (settings.lookup == LookupGesture.TAP) "点英文单词" else "长按英文单词", "查词；按住后拖动可以选短语")
-                if (both) Tip("长按中文句子", "看对应的英文原句")
-                Tip("点左右两侧", "翻页；点中间打开菜单")
+                Tip(if (settings.lookup == LookupGesture.TAP) "点英文单词" else "${Platform.press}英文单词", Platform.lookupTip)
+                if (both) Tip("${Platform.press}中文句子", "看对应的英文原句")
+                Tip("点左右两侧", "翻页；点中间打开菜单" + Platform.pageTip)
                 SolidButton("开始阅读", Modifier.padding(top = 20.dp).fillMaxWidth(), onClick = onDone)
             }
         }
@@ -344,8 +345,8 @@ internal fun StyleControls(app: App, s: Settings, dark: Boolean) {
     Item("英文字体") { Segments(listOf(EnFont.LITERATA to "Literata", EnFont.SERIF to "衬线", EnFont.SANS to "无衬线"), s.enFont, Modifier.fillMaxWidth()) { v -> set { it.copy(enFont = v) } } }
     Item("中文字体") { Segments(listOf(ZhFont.SONG to "宋体", ZhFont.KAI to "楷体", ZhFont.HEI to "黑体"), s.zhFont, Modifier.fillMaxWidth()) { v -> set { it.copy(zhFont = v) } } }
     Item("翻页方式") { Segments(listOf(PageTurn.SLIDE to "左右翻页", PageTurn.SCROLL to "上下滚动"), s.pageTurn, Modifier.fillMaxWidth()) { v -> set { it.copy(pageTurn = v) } } }
-    Item("平板横屏") { Segments(listOf(WideLayout.TWO_PAGES to "双页", WideLayout.ONE_PAGE to "单页"), s.wide, Modifier.fillMaxWidth()) { v -> set { it.copy(wide = v) } } }
-    Item("亮度") {
+    Item(if (Platform.touch) "平板横屏" else "宽窗口") { Segments(listOf(WideLayout.TWO_PAGES to "双页", WideLayout.ONE_PAGE to "单页"), s.wide, Modifier.fillMaxWidth()) { v -> set { it.copy(wide = v) } } }
+    if (Platform.touch) Item("亮度") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             InkSlider(if (s.brightness < 0) 0.5f else s.brightness, { v -> set { it.copy(brightness = v) } }, Modifier.weight(1f), range = 0.01f..1f)
             val auto = s.brightness < 0

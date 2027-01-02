@@ -1,5 +1,7 @@
 package com.duiye.reader.reader
 
+import com.duiye.reader.platform.Platform
+import com.duiye.reader.platform.paper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -19,7 +21,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -294,7 +295,8 @@ internal fun PagedView(env: ReadEnv) {
         val ps = pager.pages(cur.chapter)
         model.visible = ps[max(0, cur.page)].start..Pos(ps[(cur.page + n - 1).coerceIn(0, total - 1)].end.block, ps[(cur.page + n - 1).coerceIn(0, total - 1)].end.char - 1)
     }
-    PageKeys { d -> if (model.cardOpen) model.dismissCards() else pager.turn(d) }
+    val turn: (Int) -> Unit = { d -> if (model.cardOpen) model.dismissCards() else pager.turn(d) }
+    PageKeys(turn)
 
     val haptic = rememberHaptic()
     val touch = remember(pager, env.settings.lookup, env.left, env.top, env.palette) {
@@ -304,7 +306,8 @@ internal fun PagedView(env: ReadEnv) {
             override fun instant(at: Offset): Boolean {
                 if (model.cardOpen || env.chromeOpen()) return true
                 if (env.settings.lookup == LookupGesture.TAP && hit(at)?.second?.onText == true) return false
-                return zone(at) != 0 && !nearNote(at)
+                // 用鼠标双击时落点很准，翻页区里的文字也应该能双击切换，所以点在字上要等第二击
+                return zone(at) != 0 && !nearNote(at) && (Platform.touch || hit(at)?.second?.onText != true)
             }
 
             override fun tap(at: Offset) {
@@ -337,7 +340,7 @@ internal fun PagedView(env: ReadEnv) {
         }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds().pointerInput(touch) { readerGestures(true, touch) }) {
+    Box(Modifier.fillMaxSize().clipToBounds().pointerInput(touch) { readerGestures(true, touch) }.pointerInput(pager) { wheelTurns(turn) }) {
         val fa = flashAlpha(model)
         val around = remember(pager, cur, model.warmTick) {
             listOf((if (pager.ready(cur, -1)) pager.prev(cur) else null) to -1, cur to 0, (if (pager.ready(cur, 1)) pager.next(cur) else null) to 1)
@@ -359,7 +362,7 @@ private fun Spread(env: ReadEnv, pages: List<Page>, first: Int, fa: Float) {
     val desc = remember(shown) { shown.joinToString("\n") { p -> p?.items.orEmpty().joinToString("\n") { it.l.textOf(it.from, it.to) } } }
     Canvas(Modifier.fillMaxSize().semantics { contentDescription = desc }) {
         drawIntoCanvas { c ->
-            val nc = c.nativeCanvas
+            val nc = c.paper
             shown.forEachIndexed { k, page ->
                 nc.save()
                 nc.translate(env.left + k * (env.frame.width + env.gutter), env.top)
@@ -461,10 +464,10 @@ internal fun ScrollView(env: ReadEnv, topPad: Dp, bottomPad: Dp) {
                 val image = rememberImages(env, listOfNotNull(l.block.img))
                 Canvas(Modifier.fillMaxWidth().height(with(density) { l.height.toDp() }).semantics { contentDescription = l.para.text }) {
                     drawIntoCanvas { c ->
-                        c.nativeCanvas.save()
-                        c.nativeCanvas.translate(env.left, 0f)
-                        TextDraw.lines(c.nativeCanvas, l, 0, l.lineCount, l.before, env.draw, marks, image)
-                        c.nativeCanvas.restore()
+                        c.paper.save()
+                        c.paper.translate(env.left, 0f)
+                        TextDraw.lines(c.paper, l, 0, l.lineCount, l.before, env.draw, marks, image)
+                        c.paper.restore()
                     }
                 }
             }
@@ -567,10 +570,10 @@ internal fun ParallelView(env: ReadEnv, sideBySide: Boolean, topPad: Dp, bottomP
                 Canvas(Modifier.fillMaxWidth().height(with(density) { r.height.toDp() }).semantics { contentDescription = desc }) {
                     drawIntoCanvas { c ->
                         for (x in r.cells) {
-                            c.nativeCanvas.save()
-                            c.nativeCanvas.translate(x.x, 0f)
-                            TextDraw.lines(c.nativeCanvas, x.l, 0, x.l.lineCount, x.y, if (sideBySide || x.lang == lead) env.draw else second, marks.getValue(x.lang), image)
-                            c.nativeCanvas.restore()
+                            c.paper.save()
+                            c.paper.translate(x.x, 0f)
+                            TextDraw.lines(c.paper, x.l, 0, x.l.lineCount, x.y, if (sideBySide || x.lang == lead) env.draw else second, marks.getValue(x.lang), image)
+                            c.paper.restore()
                         }
                     }
                     if (sideBySide) drawLine(rule, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 1f)

@@ -40,6 +40,14 @@ hyph-en-us，© 1990, 2004, 2005 Gerard D.C. Kuiken。允许自由复制与分�
 
 © 2009–2025 Jonathan Hedley。MIT License。
 
+# 桌面版另外用到
+
+Compose Multiplatform、Skiko，© JetBrains s.r.o.。Apache License 2.0。
+Skia，© Google Inc.。BSD 3-Clause License。其中含 HarfBuzz（MIT License）与 ICU（Unicode License）。
+SQLite JDBC，© Taro L. Saito 等。Apache License 2.0。SQLite 属于公有领域。
+Microsoft Build of OpenJDK。GPL v2 附 Classpath Exception，各模块的许可在安装目录的 lib/runtime/legal。
+繁简对照表由 ICU 的转换规则生成。Unicode License。
+
 # 样书《麦琪的礼物》
 
 英文原文 The Gift of the Magi（O. Henry，1905）已进入公有领域，中文译文为本应用自译。

@@ -23,6 +23,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -193,6 +197,16 @@ fun Dot(color: Color, size: Dp = 8.dp) = Box(Modifier.size(size).background(colo
 @Composable
 fun Modifier.quietClick(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick)
+
+/** 鼠标右键，等同于触屏上的长按。 */
+fun Modifier.secondaryClick(key: Any?, onClick: () -> Unit): Modifier = pointerInput(key) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; onClick() }
+        }
+    }
+}
 
 fun Modifier.hairBorder(color: Color, shape: Shape) = border(1.dp, color, shape)
 

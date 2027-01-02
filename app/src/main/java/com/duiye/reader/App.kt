@@ -1,5 +1,7 @@
 package com.duiye.reader
 
+import com.duiye.reader.timer.SystemAlarm
+import com.duiye.reader.reader.ReaderKey
 import android.app.Application
 import android.icu.text.Transliterator
 import android.os.Build
@@ -39,6 +41,9 @@ class App : Application() {
     /** 当前阅读页的翻页函数，供音量键和方向键使用。 */
     var pageKeys: ((Int) -> Unit)? = null
 
+    /** 阅读页的快捷动作，供键盘使用。 */
+    var readerKeys: ((ReaderKey) -> Unit)? = null
+
     private val lexiconAsync = scope.async(Dispatchers.IO, CoroutineStart.LAZY) { Lexicon(assets.open("dict.tsv.gz")) }
     suspend fun lexicon(): Lexicon = lexiconAsync.await()
 
@@ -50,7 +55,7 @@ class App : Application() {
         db = Db(this)
         library = Library(this) { lexicon() }
         ai = DeepSeek { AiConfig(settings.value.apiBase, settings.apiKey, settings.value.apiModel) }
-        guard = ReadingGuard(this, settings)
+        guard = ReadingGuard(this, settings, SystemAlarm(this))
         if (Build.VERSION.SDK_INT >= 29) {
             // 繁体中文版也能用简体词典对齐
             val t by lazy { runCatching { Transliterator.getInstance("Traditional-Simplified") }.getOrNull() }

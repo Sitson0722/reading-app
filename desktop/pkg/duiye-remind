@@ -1,0 +1,17 @@
+#!/bin/sh
+# 弹出“可以继续读了”的通知；点通知就打开上次那本书。
+# 用法：duiye-remind 标题 正文 书籍编号
+title=$1 body=$2 book=$3
+app=$(dirname "$(readlink -f "$0")")/duiye
+icon=$(dirname "$(readlink -f "$0")")/../share/duiye.png
+open() { [ -n "$book" ] && exec "$app" --book "$book"; exec "$app"; }
+
+if notify-send --help 2>/dev/null | grep -q -- --action; then
+    # Ubuntu 22.10 起：等用户点击；半天没人理就不再等
+    act=$(timeout 12h notify-send --wait --app-name=对页 --icon="$icon" --category=im.received \
+        --hint=string:desktop-entry:duiye --action=default=打开 --action=read=继续读 -- "$title" "$body")
+    [ -n "$act" ] && open
+else
+    notify-send --app-name=对页 --icon="$icon" --hint=string:desktop-entry:duiye -- "$title" "$body"
+fi
+exit 0
